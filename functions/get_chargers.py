@@ -6,8 +6,45 @@ from functions.towns import normalize_town
 
 
 def handler(event, context):
-    # TODO: read ?town=... from event["queryStringParameters"] (it is None when there are no parameters)
-    #       and normalize it exactly the way sync_chargers did when writing.
-    # TODO: Query the table's GSI for that town. Not a Scan: it would read the whole table.
-    # TODO: return json_response(200, {...}) with the chargers and how many there are
-    raise NotImplementedError
+    parameters = event.get("queryStringParameters") or {}
+
+    if parameters.get("all") == "true":
+        chargers = []
+        start_key = None
+
+        while True:
+            scan_arguments = {}
+            if start_key:
+                scan_arguments["ExclusiveStartKey"] = start_key
+
+            result = table.scan(**scan_arguments)
+            chargers.extend(result.get("Items", []))
+            start_key = result.get("LastEvaluatedKey")
+            if not start_key:
+                break
+
+        return json_response(
+            200,
+            {
+                "town": None,
+                "chargers": chargers,
+                "count": len(chargers),
+            },
+        )
+
+    town = normalize_town(parameters.get("town"))
+
+    result = table.query(
+        IndexName="TownIndex",
+        KeyConditionExpression=Key("town").eq(town),
+    )
+    chargers = result.get("Items", [])
+
+    return json_response(
+        200,
+        {
+            "town": town,
+            "chargers": chargers,
+            "count": len(chargers),
+        },
+    )

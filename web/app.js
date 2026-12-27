@@ -11,22 +11,90 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 }).addTo(map);
 const markers = L.layerGroup().addTo(map);
 
-// TODO: the popup for one charger: naziv, adresa, grad i poštanski broj, broj priključaka, verifikovan, ID.
-//       Write "N/A" when a value is missing. Use textContent, not innerHTML: the text comes from OCM.
-// const popupFor = (charger) => { ... };
+const valueOrNA = (value) => (value === null || value === undefined || value === "" ? "N/A" : value);
 
-// TODO: one marker per charger, L.marker([latitude, longitude]).bindPopup(...).addTo(markers),
-//       zoom the map to them (map.fitBounds) and write "Prikazano N punjača" into status.
-// const showChargers = (data) => { ... };
+const popupFor = (charger) => {
+  const popup = document.createElement("div");
+  const fields = [
+    ["Naziv", charger.title],
+    ["Adresa", charger.addressLine1],
+    ["Grad", charger.townRaw],
+    ["Poštanski broj", charger.postcode],
+    ["Broj priključaka", charger.numberOfPoints],
+    ["Verifikovan", charger.isRecentlyVerified === true ? "Da" : charger.isRecentlyVerified === false ? "Ne" : null],
+    ["ID", charger.chargerId],
+  ];
+
+  for (const [label, value] of fields) {
+    const row = document.createElement("p");
+    const name = document.createElement("strong");
+    name.textContent = `${label}: `;
+    row.append(name, document.createTextNode(String(valueOrNA(value))));
+    popup.append(row);
+  }
+
+  return popup;
+};
+
+const showChargers = (data) => {
+  markers.clearLayers();
+
+  const bounds = [];
+  for (const charger of data.chargers || []) {
+    const latitude = Number(charger.latitude);
+    const longitude = Number(charger.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+
+    const position = [latitude, longitude];
+    L.marker(position).bindPopup(popupFor(charger)).addTo(markers);
+    bounds.push(position);
+  }
+
+  if (bounds.length > 0) {
+    map.fitBounds(bounds);
+  }
+  status.textContent = `Prikazano ${bounds.length} punjača`;
+};
 
 const loadChargers = async (town) => {
-  // TODO: GET `${API_URL}/chargers?town=...` with fetch, then showChargers(...) with the answer
-  status.textContent = `TODO: pretraga za "${town}" još nije napravljena`;
+  if (!API_URL) {
+    throw new Error("Nedostaje ?api=<URL iz npm run url>");
+  }
+
+  const url = new URL(`${API_URL}/chargers`);
+  url.searchParams.set("town", town);
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`API je vratio status ${response.status}`);
+  }
+
+  showChargers(await response.json());
+};
+
+const loadAllChargers = async () => {
+  if (!API_URL) {
+    throw new Error("Nedostaje ?api=<URL iz npm run url>");
+  }
+
+  const url = new URL(`${API_URL}/chargers`);
+  url.searchParams.set("all", "true");
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`API je vratio status ${response.status}`);
+  }
+
+  showChargers(await response.json());
 };
 
 document.querySelector("#search").addEventListener("submit", (event) => {
   event.preventDefault();
   loadChargers(document.querySelector("#town").value).catch((error) => {
+    status.textContent = `Greška: ${error.message}. Detalji su u konzoli browsera.`;
+  });
+});
+
+document.querySelector("#show-all").addEventListener("click", () => {
+  loadAllChargers().catch((error) => {
     status.textContent = `Greška: ${error.message}. Detalji su u konzoli browsera.`;
   });
 });

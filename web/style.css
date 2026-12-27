@@ -38,6 +38,12 @@ button {
   cursor: pointer;
 }
 
+#show-all {
+  background: white;
+  color: #1f6f50;
+  font-weight: 600;
+}
+
 #status {
   margin: 0;
 }
