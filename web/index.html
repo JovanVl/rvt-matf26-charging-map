@@ -18,7 +18,29 @@
       <p id="status"></p>
     </header>
 
-    <main id="map"></main>
+    <main id="content">
+      <div id="map"></div>
+      <section id="radius-panel" aria-label="Punjači u blizini">
+        <strong>Punjači u blizini</strong>
+        <div id="radius-presets" aria-label="Brzi izbor poluprečnika">
+          <button type="button" data-radius="10">10 km</button>
+          <button type="button" data-radius="20">20 km</button>
+          <button type="button" data-radius="30">30 km</button>
+          <button type="button" data-radius="50">50 km</button>
+        </div>
+        <div id="radius-custom">
+          <label for="radius">Poluprečnik:</label>
+          <input id="radius" type="number" min="0" max="100" step="1" value="20" />
+          <span>km</span>
+        </div>
+        <p id="radius-error" role="alert"></p>
+      </section>
+      <aside id="results">
+        <h2 id="results-title">Rezultati pretrage [0 punjača]:</h2>
+        <p id="results-empty"></p>
+        <ul id="charger-list"></ul>
+      </aside>
+    </main>
 
     <footer>
       Podaci: <a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a>

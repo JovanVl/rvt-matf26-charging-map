@@ -1,8 +1,6 @@
-from boto3.dynamodb.conditions import Key
-
 from functions.db import table
 from functions.responses import json_response
-from functions.towns import normalize_town
+from functions.towns import normalize_town, town_from_address
 
 
 def handler(event, context):
@@ -34,11 +32,31 @@ def handler(event, context):
 
     town = normalize_town(parameters.get("town"))
 
-    result = table.query(
-        IndexName="TownIndex",
-        KeyConditionExpression=Key("town").eq(town),
-    )
-    chargers = result.get("Items", [])
+    chargers = []
+    start_key = None
+
+    while True:
+        scan_arguments = {}
+        if start_key:
+            scan_arguments["ExclusiveStartKey"] = start_key
+
+        result = table.scan(**scan_arguments)
+        chargers.extend(
+            charger
+            for charger in result.get("Items", [])
+            if normalize_town(charger.get("town")) == town
+            or (
+                not normalize_town(charger.get("townRaw"))
+                and town_from_address({
+                    "Town": "",
+                    "Postcode": charger.get("postcode"),
+                }) == town
+            )
+        )
+
+        start_key = result.get("LastEvaluatedKey")
+        if not start_key:
+            break
 
     return json_response(
         200,

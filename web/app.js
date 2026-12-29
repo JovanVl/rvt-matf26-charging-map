@@ -3,6 +3,11 @@ const API_URL = new URLSearchParams(location.search).get("api");
 const SERBIA_CENTER = [44.0165, 21.0059];
 
 const status = document.querySelector("#status");
+const chargerList = document.querySelector("#charger-list");
+const resultsEmpty = document.querySelector("#results-empty");
+const resultsTitle = document.querySelector("#results-title");
+const radiusInput = document.querySelector("#radius");
+const radiusError = document.querySelector("#radius-error");
 
 // The map of Serbia, with OpenStreetMap tiles. The markers go into one group, so they are easy to clear.
 const map = L.map("map").setView(SERBIA_CENTER, 7);
@@ -10,6 +15,10 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: "&copy; OpenStreetMap contributors",
 }).addTo(map);
 const markers = L.layerGroup().addTo(map);
+const selectionLayer = L.layerGroup().addTo(map);
+
+let allChargers = null;
+let selectedPosition = null;
 
 const valueOrNA = (value) => (value === null || value === undefined || value === "" ? "N/A" : value);
 
@@ -38,6 +47,8 @@ const popupFor = (charger) => {
 
 const showChargers = (data) => {
   markers.clearLayers();
+  chargerList.replaceChildren();
+  resultsEmpty.hidden = true;
 
   const bounds = [];
   for (const charger of data.chargers || []) {
@@ -46,17 +57,99 @@ const showChargers = (data) => {
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
 
     const position = [latitude, longitude];
-    L.marker(position).bindPopup(popupFor(charger)).addTo(markers);
+    const marker = L.marker(position).bindPopup(popupFor(charger)).addTo(markers);
     bounds.push(position);
+
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "charger-result";
+    const distance = Number.isFinite(charger.distanceKm)
+      ? ` - ${charger.distanceKm.toFixed(1)} km`
+      : "";
+    button.textContent = `${valueOrNA(charger.title)}${distance}`;
+    button.addEventListener("click", () => {
+      map.setView(position, Math.max(map.getZoom(), 14));
+      marker.openPopup();
+    });
+    item.append(button);
+    chargerList.append(item);
   }
 
+  if (bounds.length === 0) {
+    resultsEmpty.hidden = false;
+  }
   if (bounds.length > 0) {
     map.fitBounds(bounds);
   }
-  status.textContent = `Prikazano ${bounds.length} punjača`;
+  const chargerLabel = bounds.length === 1 ? "punjač" : "punjača";
+  resultsTitle.textContent = `Rezultati pretrage [${bounds.length} ${chargerLabel}]:`;
+};
+
+const distanceKm = (first, second) => {
+  return L.latLng(first).distanceTo(L.latLng(second)) / 1000;
+};
+
+const fetchAllChargers = async () => {
+  if (allChargers) return allChargers;
+  if (!API_URL) {
+    throw new Error("Nedostaje ?api=<URL iz npm run url>");
+  }
+
+  const url = new URL(`${API_URL}/chargers`);
+  url.searchParams.set("all", "true");
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`API je vratio status ${response.status}`);
+  }
+
+  allChargers = (await response.json()).chargers || [];
+  return allChargers;
+};
+
+const updateSelection = () => {
+  selectionLayer.clearLayers();
+  if (!selectedPosition) return;
+
+  const radiusKm = Number(radiusInput.value);
+  L.circleMarker(selectedPosition, {
+    radius: 7,
+    color: "#ffffff",
+    weight: 2,
+    fillColor: "#c8102e",
+    fillOpacity: 1,
+  }).addTo(selectionLayer);
+  L.circle(selectedPosition, {
+    radius: radiusKm * 1000,
+    color: "#0057b7",
+    fillColor: "#0057b7",
+    fillOpacity: 0.12,
+  }).addTo(selectionLayer);
+};
+
+const loadNearbyChargers = async () => {
+  if (!selectedPosition) return;
+
+  const radiusKm = Number(radiusInput.value);
+  const chargers = (await fetchAllChargers()).map((charger) => {
+    const latitude = Number(charger.latitude);
+    const longitude = Number(charger.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+    return {
+      ...charger,
+      distanceKm: distanceKm(selectedPosition, [latitude, longitude]),
+    };
+  }).filter((charger) =>
+    charger && charger.distanceKm <= radiusKm,
+  ).sort((first, second) => first.distanceKm - second.distanceKm);
+
+  showChargers({ chargers });
 };
 
 const loadChargers = async (town) => {
+  selectedPosition = null;
+  selectionLayer.clearLayers();
+
   if (!API_URL) {
     throw new Error("Nedostaje ?api=<URL iz npm run url>");
   }
@@ -72,18 +165,37 @@ const loadChargers = async (town) => {
 };
 
 const loadAllChargers = async () => {
-  if (!API_URL) {
-    throw new Error("Nedostaje ?api=<URL iz npm run url>");
+  selectedPosition = null;
+  selectionLayer.clearLayers();
+  showChargers({ chargers: await fetchAllChargers() });
+};
+
+const getValidRadius = () => {
+  const rawValue = radiusInput.value.trim();
+  if (rawValue === "") {
+    radiusError.textContent = "Unesite broj kilometara.";
+    return null;
   }
 
-  const url = new URL(`${API_URL}/chargers`);
-  url.searchParams.set("all", "true");
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`API je vratio status ${response.status}`);
+  const radiusKm = Number(rawValue);
+  if (!Number.isFinite(radiusKm) || radiusKm < 0 || radiusKm > 100) {
+    radiusError.textContent = "Poluprečnik mora biti između 0 i 100 km.";
+    return null;
   }
 
-  showChargers(await response.json());
+  radiusError.textContent = "";
+  return radiusKm;
+};
+
+const applyRadius = () => {
+  const radiusKm = getValidRadius();
+  if (radiusKm === null) return;
+
+  radiusInput.value = String(radiusKm);
+  updateSelection();
+  loadNearbyChargers().catch((error) => {
+    status.textContent = `Greška: ${error.message}. Detalji su u konzoli browsera.`;
+  });
 };
 
 document.querySelector("#search").addEventListener("submit", (event) => {
@@ -96,6 +208,20 @@ document.querySelector("#search").addEventListener("submit", (event) => {
 document.querySelector("#show-all").addEventListener("click", () => {
   loadAllChargers().catch((error) => {
     status.textContent = `Greška: ${error.message}. Detalji su u konzoli browsera.`;
+  });
+});
+
+map.on("click", ({ latlng }) => {
+  selectedPosition = [latlng.lat, latlng.lng];
+  applyRadius();
+});
+
+radiusInput.addEventListener("change", applyRadius);
+
+document.querySelectorAll("[data-radius]").forEach((button) => {
+  button.addEventListener("click", () => {
+    radiusInput.value = button.dataset.radius;
+    applyRadius();
   });
 });
 

@@ -5,7 +5,7 @@ import urllib.request
 from decimal import Decimal
 
 from functions.db import table
-from functions.towns import town_from_address
+from functions.towns import normalize_town, town_from_address
 
 OCM_URL = "https://api.openchargemap.io/v3/poi"
 
@@ -39,7 +39,7 @@ def to_item(charger):
     return {
         "chargerId": str(charger["ID"]),
         "town": town_from_address(address),
-        "townRaw": address.get("Town"),
+        "townRaw": normalize_town(address.get("Town")),
         "title": address.get("Title"),
         "addressLine1": address.get("AddressLine1"),
         "postcode": address.get("Postcode"),

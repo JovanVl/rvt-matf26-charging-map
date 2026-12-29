@@ -13,7 +13,38 @@ NOISE_WORDS = ("urban municipality", "municipality", "gradska opstina")
 TOWN_ALIASES = {"belgrade": "beograd", "belgrad": "beograd"}
 
 # Serbian postal codes 11000-11999 belong to the City of Belgrade.
-BELGRADE_POSTCODE_PREFIX = "11"
+POSTCODE_PREFIX = {
+    "Beograd": "11",
+    "Bor": "1921",
+    "Čačak": "32",
+    "Jagodina": "35",
+    "Kikinda": "233",
+    "Kragujevac": "34",
+    "Kraljevo": "36",
+    "Kruševac": "37",
+    "Leskovac": "16",
+    "Loznica": "153",
+    "Niš": "18",
+    "Novi Pazar": "363",
+    "Novi Sad": "21",
+    "Pančevo": "26",
+    "Pirot": "183",
+    "Požarevac": "12",
+    "Priština": "38",
+    "Prokuplje": "184",
+    "Smederevo": "113",
+    "Sombor": "25",
+    "Sremska Mitrovica": "22",
+    "Subotica": "24",
+    "Šabac": "15",
+    "Užice": "31",
+    "Valjevo": "14",
+    "Vranje": "17",
+    "Vršac": "263",
+    "Zaječar": "19",
+    "Zrenjanin": "23",
+}
+
 
 
 def normalize_town(text):
@@ -36,4 +67,16 @@ def town_from_address(address):
     if town:
         return town
 
-    return normalize_town(address.get("Postcode"))
+    postcode = "".join(str(address.get("Postcode") or "").split())
+    if not postcode:
+        return ""
+
+    for map_town, map_postcode in sorted(
+        POSTCODE_PREFIX.items(),
+        key=lambda item: len(item[1]),
+        reverse=True,
+    ):
+        if postcode.startswith(map_postcode):
+            return normalize_town(map_town)
+
+    return normalize_town(postcode)
