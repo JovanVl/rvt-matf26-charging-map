@@ -35,7 +35,7 @@ Node.js, npm, Python, AWS CLI i AWS nalog **ne trebaju**: sve radi u kontejnerim
 
 ### Automatsko pokretanje
 
-Ako Docker na Linuxu zahteva administratorska prava, pokretanje iz terminala je:
+Pokrenuti skriptu:
 
 ```sh
 ./run.sh
