@@ -8,6 +8,9 @@ const resultsEmpty = document.querySelector("#results-empty");
 const resultsTitle = document.querySelector("#results-title");
 const radiusInput = document.querySelector("#radius");
 const radiusError = document.querySelector("#radius-error");
+const verifiedOnlyInput = document.querySelector("#verified-only");
+const minimumPointsInput = document.querySelector("#minimum-points");
+const filterError = document.querySelector("#filter-error");
 
 // The map of Serbia, with OpenStreetMap tiles. The markers go into one group, so they are easy to clear.
 const map = L.map("map").setView(SERBIA_CENTER, 7);
@@ -17,8 +20,8 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 const markers = L.layerGroup().addTo(map);
 const selectionLayer = L.layerGroup().addTo(map);
 
-let allChargers = null;
 let selectedPosition = null;
+let currentSearch = { type: "all", town: null };
 
 const valueOrNA = (value) => (value === null || value === undefined || value === "" ? "N/A" : value);
 
@@ -45,13 +48,32 @@ const popupFor = (charger) => {
   return popup;
 };
 
+const applyCurrentFilters = () => {
+  const minimumPointsRaw = minimumPointsInput.value.trim();
+  const minimumPoints = minimumPointsRaw === "" ? 0 : Number(minimumPointsRaw);
+
+  if (!Number.isInteger(minimumPoints) || minimumPoints < 0) {
+    filterError.textContent = "Broj priključaka mora biti ceo broj 0 ili veći.";
+    return;
+  }
+
+  filterError.textContent = "";
+  refreshCurrentSearch().catch((error) => {
+    status.textContent = `Greška: ${error.message}. Detalji su u konzoli browsera.`;
+  });
+};
+
 const showChargers = (data) => {
+  renderChargers(data.chargers || []);
+};
+
+const renderChargers = (chargers) => {
   markers.clearLayers();
   chargerList.replaceChildren();
   resultsEmpty.hidden = true;
 
   const bounds = [];
-  for (const charger of data.chargers || []) {
+  for (const charger of chargers) {
     const latitude = Number(charger.latitude);
     const longitude = Number(charger.longitude);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
@@ -91,20 +113,30 @@ const distanceKm = (first, second) => {
 };
 
 const fetchAllChargers = async () => {
-  if (allChargers) return allChargers;
   if (!API_URL) {
     throw new Error("Nedostaje ?api=<URL iz npm run url>");
   }
 
   const url = new URL(`${API_URL}/chargers`);
   url.searchParams.set("all", "true");
+  addFilterParameters(url);
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`API je vratio status ${response.status}`);
   }
 
-  allChargers = (await response.json()).chargers || [];
-  return allChargers;
+  return (await response.json()).chargers || [];
+};
+
+const addFilterParameters = (url) => {
+  url.searchParams.set(
+    "verified",
+    verifiedOnlyInput.checked ? "true" : "false",
+  );
+  url.searchParams.set(
+    "minPoints",
+    minimumPointsInput.value.trim() === "" ? "0" : minimumPointsInput.value.trim(),
+  );
 };
 
 const updateSelection = () => {
@@ -131,24 +163,24 @@ const loadNearbyChargers = async () => {
   if (!selectedPosition) return;
 
   const radiusKm = Number(radiusInput.value);
-  const chargers = (await fetchAllChargers()).map((charger) => {
-    const latitude = Number(charger.latitude);
-    const longitude = Number(charger.longitude);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-    return {
-      ...charger,
-      distanceKm: distanceKm(selectedPosition, [latitude, longitude]),
-    };
-  }).filter((charger) =>
-    charger && charger.distanceKm <= radiusKm,
-  ).sort((first, second) => first.distanceKm - second.distanceKm);
+  const url = new URL(`${API_URL}/chargers`);
+  url.searchParams.set("lat", String(selectedPosition[0]));
+  url.searchParams.set("lon", String(selectedPosition[1]));
+  url.searchParams.set("radius", String(radiusKm));
+  addFilterParameters(url);
 
-  showChargers({ chargers });
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`API je vratio status ${response.status}`);
+  }
+
+  showChargers(await response.json());
 };
 
 const loadChargers = async (town) => {
   selectedPosition = null;
   selectionLayer.clearLayers();
+  currentSearch = { type: "town", town };
 
   if (!API_URL) {
     throw new Error("Nedostaje ?api=<URL iz npm run url>");
@@ -156,6 +188,7 @@ const loadChargers = async (town) => {
 
   const url = new URL(`${API_URL}/chargers`);
   url.searchParams.set("town", town);
+  addFilterParameters(url);
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`API je vratio status ${response.status}`);
@@ -167,7 +200,18 @@ const loadChargers = async (town) => {
 const loadAllChargers = async () => {
   selectedPosition = null;
   selectionLayer.clearLayers();
+  currentSearch = { type: "all", town: null };
   showChargers({ chargers: await fetchAllChargers() });
+};
+
+const refreshCurrentSearch = async () => {
+  if (currentSearch.type === "town") {
+    await loadChargers(currentSearch.town);
+  } else if (currentSearch.type === "nearby") {
+    await loadNearbyChargers();
+  } else {
+    await loadAllChargers();
+  }
 };
 
 const getValidRadius = () => {
@@ -192,6 +236,9 @@ const applyRadius = () => {
   if (radiusKm === null) return;
 
   radiusInput.value = String(radiusKm);
+  if (selectedPosition) {
+    currentSearch = { type: "nearby", town: null };
+  }
   updateSelection();
   loadNearbyChargers().catch((error) => {
     status.textContent = `Greška: ${error.message}. Detalji su u konzoli browsera.`;
@@ -211,8 +258,18 @@ document.querySelector("#show-all").addEventListener("click", () => {
   });
 });
 
+document.querySelector("#apply-filters").addEventListener("click", applyCurrentFilters);
+
+document.querySelector("#reset-filters").addEventListener("click", () => {
+  verifiedOnlyInput.checked = false;
+  minimumPointsInput.value = "0";
+  filterError.textContent = "";
+  applyCurrentFilters();
+});
+
 map.on("click", ({ latlng }) => {
   selectedPosition = [latlng.lat, latlng.lng];
+  currentSearch = { type: "nearby", town: null };
   applyRadius();
 });
 

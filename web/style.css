@@ -159,6 +159,51 @@ button {
   border-bottom: 1px solid #ccc;
 }
 
+#charger-filters {
+  flex: none;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border-bottom: 1px solid #ccc;
+}
+
+#charger-filters summary {
+  cursor: pointer;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+#charger-filters label {
+  display: block;
+  margin: 0.4rem 0;
+}
+
+#minimum-points {
+  width: 70px;
+  padding: 0.3rem;
+  border: 1px solid #aaa;
+  border-radius: 0;
+}
+
+#filter-error {
+  min-height: 1rem;
+  margin: 0.35rem 0;
+  color: #b00020;
+  font-size: 0.8rem;
+}
+
+.filter-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.filter-actions button {
+  border: 1px solid #0057b7;
+  background: #eef5ff;
+  color: #0057b7;
+  font-weight: 600;
+}
+
 #charger-list {
   flex: 1;
   overflow-y: auto;

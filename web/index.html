@@ -37,6 +37,20 @@
       </section>
       <aside id="results">
         <h2 id="results-title">Rezultati pretrage [0 punjača]:</h2>
+        <details id="charger-filters">
+          <summary>Filteri</summary>
+          <label>
+            <input id="verified-only" type="checkbox" />
+            Samo verifikovani
+          </label>
+          <label for="minimum-points">Najmanje priključaka:</label>
+          <input id="minimum-points" type="number" min="0" step="1" value="0" />
+          <p id="filter-error" role="alert"></p>
+          <div class="filter-actions">
+            <button id="apply-filters" type="button">Primeni</button>
+            <button id="reset-filters" type="button">Resetuj filtere</button>
+          </div>
+        </details>
         <p id="results-empty"></p>
         <ul id="charger-list"></ul>
       </aside>
