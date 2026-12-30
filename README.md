@@ -27,7 +27,7 @@ Web aplikacija koja prikazuje punjače za električna vozila u Srbiji. Podaci se
   - macOS / Windows: [Docker Desktop](https://www.docker.com/products/docker-desktop/)
   - Linux: Docker Engine i paket `docker-compose-plugin`
 - **Chrome ili Firefox**. Adrese tipa `*.localhost` (stranica i API) Safari ne otvara.
-- **OCM API ključ** (besplatan, vidi dole)
+- **OCM API ključ**
 
 Node.js, npm, Python, AWS CLI i AWS nalog **ne trebaju**: sve radi u kontejnerima.
 
